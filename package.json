@@ -8,8 +8,15 @@
     "start": "node dist/server/index.js"
   },
   "dependencies": {
+    "@types/sharp": "^0.31.1",
+    "color-thief-node": "^1.0.4",
     "express": "^4.19.2",
-    "playwright": "^1.44.1"
+    "image-size": "^2.0.2",
+    "playwright": "^1.44.1",
+    "sharp": "^0.34.4",
+    "tesseract.js": "^6.0.1",
+    "yoga-layout": "^3.2.1",
+    "yoga-layout-prebuilt": "^1.10.0"
   },
   "devDependencies": {
     "@figma/plugin-typings": "^1.119.0",

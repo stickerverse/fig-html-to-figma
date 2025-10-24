@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Debug Communication Flow</title>
+    <style>
+        body { 
+            font-family: Arial, sans-serif; 
+            margin: 40px; 
+            background: #f5f5f5; 
+        }
+        .container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .step {
+            padding: 10px;
+            margin: 10px 0;
+            border-left: 4px solid #007bff;
+            background: #f8f9fa;
+        }
+        .success { border-left-color: #28a745; background: #d4edda; }
+        .error { border-left-color: #dc3545; background: #f8d7da; }
+        .warning { border-left-color: #ffc107; background: #fff3cd; }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover { background: #0056b3; }
+        .logs {
+            max-height: 400px;
+            overflow-y: auto;
+            background: #212529;
+            color: #ffffff;
+            padding: 15px;
+            border-radius: 4px;
+            font-family: monospace;
+            font-size: 12px;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 Debug Communication Flow</h1>
+        <p>This page helps debug the communication between Chrome extension and Figma plugin.</p>
+        
+        <div class="step">
+            <strong>Step 1:</strong> Check if we're on Figma domain
+            <div id="step1-result">⏳ Checking...</div>
+        </div>
+        
+        <div class="step">
+            <strong>Step 2:</strong> Look for plugin UI elements
+            <div id="step2-result">⏳ Waiting...</div>
+        </div>
+        
+        <div class="step">
+            <strong>Step 3:</strong> Test window.postMessage communication
+            <div id="step3-result">⏳ Waiting...</div>
+        </div>
+        
+        <button onclick="runDebugTest()">🚀 Run Full Debug Test</button>
+        <button onclick="simulatePluginResponse()">🔄 Simulate Plugin Response</button>
+        <button onclick="clearLogs()">🧹 Clear Logs</button>
+        
+        <div class="logs" id="logs"></div>
+    </div>
+
+    <script>
+        let testId = null;
+        
+        function log(message, type = 'info') {
+            const logs = document.getElementById('logs');
+            const timestamp = new Date().toLocaleTimeString();
+            const color = type === 'error' ? '#ff6b6b' : type === 'success' ? '#51cf66' : type === 'warning' ? '#ffd43b' : '#74c0fc';
+            
+            logs.innerHTML += `<div style="color: ${color}">[${timestamp}] ${message}</div>`;
+            logs.scrollTop = logs.scrollHeight;
+            console.log(`[${type.toUpperCase()}] ${message}`);
+        }
+        
+        function updateStep(stepNum, message, status = 'info') {
+            const element = document.getElementById(`step${stepNum}-result`);
+            const icon = status === 'success' ? '✅' : status === 'error' ? '❌' : status === 'warning' ? '⚠️' : '⏳';
+            element.innerHTML = `${icon} ${message}`;
+            element.className = status;
+        }
+        
+        function runDebugTest() {
+            log('🚀 Starting debug test...', 'info');
+            clearResults();
+            
+            // Step 1: Check domain
+            const isOnFigma = window.location.hostname === 'www.figma.com';
+            updateStep(1, isOnFigma ? 'On Figma domain' : `On ${window.location.hostname} (not Figma)`, isOnFigma ? 'success' : 'warning');
+            log(`Domain check: ${window.location.hostname}`, isOnFigma ? 'success' : 'warning');
+            
+            setTimeout(() => {
+                // Step 2: Check for plugin UI
+                const pluginSelectors = [
+                    'iframe[name*="plugin"]',
+                    '[data-plugin-id]',
+                    '.figma-plugin-container',
+                    '[class*="plugin"]',
+                    '.figma-plugin-ui',
+                    '[data-testid*="plugin"]',
+                    'iframe[src*="plugin"]'
+                ];
+                
+                let foundPlugin = false;
+                let foundSelector = null;
+                
+                for (const selector of pluginSelectors) {
+                    const element = document.querySelector(selector);
+                    if (element) {
+                        foundPlugin = true;
+                        foundSelector = selector;
+                        break;
+                    }
+                }
+                
+                if (!foundPlugin) {
+                    // Check all iframes as fallback
+                    const allIframes = document.querySelectorAll('iframe');
+                    log(`Found ${allIframes.length} total iframes`, 'info');
+                    
+                    Array.from(allIframes).forEach((iframe, i) => {
+                        log(`  Iframe ${i}: name="${iframe.name}", src="${iframe.src}"`, 'info');
+                        if (iframe.src && (iframe.src.includes('plugin') || iframe.src.includes('figma'))) {
+                            foundPlugin = true;
+                            foundSelector = `iframe with src: ${iframe.src}`;
+                        }
+                    });
+                }
+                
+                updateStep(2, foundPlugin ? `Found: ${foundSelector}` : 'No plugin UI detected', foundPlugin ? 'success' : 'error');
+                log(`Plugin UI check: ${foundPlugin ? 'Found' : 'Not found'}`, foundPlugin ? 'success' : 'error');
+                
+                setTimeout(() => {
+                    // Step 3: Test communication
+                    testCommunication();
+                }, 500);
+            }, 500);
+        }
+        
+        function testCommunication() {
+            testId = Math.random().toString(36).substr(2, 9);
+            const testMessage = {
+                type: 'PLUGIN_CONNECTION_TEST',
+                timestamp: Date.now(),
+                testId: testId
+            };
+            
+            log(`🔄 Testing communication with testId: ${testId}`, 'info');
+            updateStep(3, 'Testing communication...', 'info');
+            
+            const timeout = setTimeout(() => {
+                updateStep(3, 'Communication timeout (1.5s)', 'error');
+                log('❌ Communication test timed out', 'error');
+            }, 1500);
+            
+            const responseHandler = (event) => {
+                log(`📨 Received message: ${JSON.stringify(event.data)}`, 'info');
+                
+                if (event.data.type === 'PLUGIN_CONNECTION_RESPONSE' && 
+                    event.data.testId === testId) {
+                    clearTimeout(timeout);
+                    window.removeEventListener('message', responseHandler);
+                    updateStep(3, 'Communication successful!', 'success');
+                    log('✅ Plugin communication test successful!', 'success');
+                    log(`Response details: pluginReady=${event.data.pluginReady}`, 'success');
+                }
+            };
+            
+            window.addEventListener('message', responseHandler);
+            log(`📤 Sending test message via window.postMessage`, 'info');
+            window.postMessage(testMessage, '*');
+        }
+        
+        function simulatePluginResponse() {
+            if (!testId) {
+                testId = 'simulated-' + Date.now();
+            }
+            
+            const response = {
+                type: 'PLUGIN_CONNECTION_RESPONSE',
+                testId: testId,
+                timestamp: Date.now(),
+                pluginReady: true
+            };
+            
+            log('🔄 Simulating plugin response...', 'warning');
+            window.postMessage(response, '*');
+            log(`📤 Sent simulated response: ${JSON.stringify(response)}`, 'warning');
+        }
+        
+        function clearResults() {
+            for (let i = 1; i <= 3; i++) {
+                updateStep(i, 'Waiting...', 'info');
+            }
+        }
+        
+        function clearLogs() {
+            document.getElementById('logs').innerHTML = '';
+        }
+        
+        // Auto-start when page loads
+        window.addEventListener('load', () => {
+            log('🏁 Debug page loaded', 'info');
+            log(`Current URL: ${window.location.href}`, 'info');
+            log(`User Agent: ${navigator.userAgent}`, 'info');
+            
+            setTimeout(runDebugTest, 1000);
+        });
+        
+        // Listen for all messages for debugging
+        window.addEventListener('message', (event) => {
+            if (event.source === window) {
+                log(`🎯 Window message: ${JSON.stringify(event.data)}`, 'info');
+            }
+        });
+    </script>
+</body>
+</html>

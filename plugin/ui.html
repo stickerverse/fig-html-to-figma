@@ -1,6 +1,72 @@
 <!doctype html>
 <html>
+  <head>
+    <style>
+      .connection-status {
+        display: flex;
+        justify-content: center;
+        gap: 16px;
+        margin-bottom: 16px;
+        padding: 12px;
+        background: #f8fafc;
+        border-radius: 8px;
+        border: 1px solid #e2e8f0;
+      }
+      
+      .status-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      
+      .status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background-color: #d1d5db;
+        transition: background-color 0.3s ease;
+      }
+      
+      .status-dot.connected {
+        background-color: #10b981;
+        box-shadow: 0 0 4px rgba(16, 185, 129, 0.4);
+      }
+      
+      .status-dot.disconnected {
+        background-color: #ef4444;
+        box-shadow: 0 0 4px rgba(239, 68, 68, 0.4);
+      }
+      
+      .status-dot.checking {
+        background-color: #f59e0b;
+        animation: pulse 1s infinite;
+      }
+      
+      .status-label {
+        font-size: 11px;
+        color: #6b7280;
+        font-weight: 500;
+      }
+      
+      @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.5; }
+      }
+    </style>
+  </head>
   <body style="margin:0;padding:12px;font:12px ui-sans-serif;background:#fff;color:#0f172a;">
+    <!-- Connection Status Indicators -->
+    <div class="connection-status">
+      <div class="status-item">
+        <div class="status-dot" id="server-status"></div>
+        <span class="status-label">Server</span>
+      </div>
+      <div class="status-item">
+        <div class="status-dot" id="extension-status"></div>
+        <span class="status-label">Chrome Extension</span>
+      </div>
+    </div>
+    
     <textarea
       id="html-input"
       placeholder="Paste full HTML (or leave blank and use URL)..."
@@ -14,26 +80,238 @@
       />
     </div>
     <button
-      id="go"
+      id="import-html"
       style="width:100%;background:#2563eb;color:#fff;border:none;border-radius:6px;padding:10px;font-weight:600;cursor:pointer;"
     >
-      Import
+      Import Website / HTML
     </button>
+    <div style="margin:12px 0;border-top:1px solid #e2e8f0;"></div>
+    
+    <div style="background:#f8fafc;border-radius:8px;padding:16px;margin-bottom:12px;border:1px solid #e2e8f0;">
+      <div style="font-weight:600;margin-bottom:8px;color:#374151;">Chrome Extension + Yoga Layout!</div>
+      <div style="font-size:12px;color:#6b7280;line-height:1.4;margin-bottom:8px;">
+        Install our Chrome extension to scan any webpage with Facebook's Yoga layout engine for pixel-perfect flexbox calculations.
+      </div>
+      <button
+        id="install-extension"
+        style="width:100%;background:#10b981;color:#fff;border:none;border-radius:6px;padding:8px;font-weight:500;cursor:pointer;font-size:13px;"
+      >
+        View Chrome Extension
+      </button>
+    </div>
+    
+    <div style="margin:12px 0;border-top:1px solid #e2e8f0;"></div>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <label style="font-weight:600;">Import from Screenshot</label>
+      <input
+        id="image-input"
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        style="width:100%;"
+      />
+      <label style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:11px;">
+        <input type="checkbox" id="ocr-toggle" checked />
+        <span>Extract text with OCR + AI vision analysis</span>
+      </label>
+      <button
+        id="import-image"
+        style="width:100%;background:#10b981;color:#fff;border:none;border-radius:6px;padding:10px;font-weight:600;cursor:pointer;opacity:0.6;"
+        disabled
+      >
+        Import Screenshot
+      </button>
+    </div>
     <script>
-      document.getElementById("go").onclick = () => {
+      const importHtmlButton = document.getElementById("import-html");
+      const originalHtmlText = importHtmlButton.textContent;
+      
+      document.getElementById("import-html").onclick = () => {
         const html = document.getElementById("html-input").value;
         const url = document.getElementById("url-input").value;
+
+        if (!html && !url) {
+          alert("Please enter either HTML content or a URL to import.");
+          return;
+        }
+
+        // Show loading state
+        importHtmlButton.textContent = "Importing...";
+        importHtmlButton.style.opacity = "0.6";
+        importHtmlButton.disabled = true;
 
         parent.postMessage(
           {
             pluginMessage: {
-              type: "IMPORT",
+              type: "IMPORT_HTML",
               html: html || undefined,
               url: url || undefined
             }
           },
           "*"
         );
+
+        // Reset button after a delay
+        setTimeout(() => {
+          importHtmlButton.textContent = originalHtmlText;
+          importHtmlButton.style.opacity = "1";
+          importHtmlButton.disabled = false;
+        }, 3000);
+      };
+
+      let imageDataUrl = null;
+      const imageInput = document.getElementById("image-input");
+      const importImageButton = document.getElementById("import-image");
+      const ocrToggle = document.getElementById("ocr-toggle");
+
+      imageInput.addEventListener("change", () => {
+        const file = imageInput.files && imageInput.files[0];
+        if (!file) {
+          imageDataUrl = null;
+          importImageButton.disabled = true;
+          importImageButton.style.opacity = 0.6;
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          imageDataUrl = reader.result;
+          importImageButton.disabled = false;
+          importImageButton.style.opacity = 1;
+        };
+        reader.onerror = () => {
+          imageDataUrl = null;
+          importImageButton.disabled = true;
+          importImageButton.style.opacity = 0.6;
+          alert("Unable to read image file. Please try another image.");
+        };
+        reader.readAsDataURL(file);
+      });
+
+      importImageButton.onclick = () => {
+        if (!imageDataUrl) return;
+        parent.postMessage(
+          {
+            pluginMessage: {
+              type: "IMPORT_IMAGE",
+              image: imageDataUrl,
+              runOcr: !!ocrToggle.checked
+            }
+          },
+          "*"
+        );
+      };
+      
+      // Handle extension button click
+      document.getElementById("install-extension").onclick = () => {
+        parent.postMessage(
+          {
+            pluginMessage: {
+              type: "OPEN_EXTENSION_INFO"
+            }
+          },
+          "*"
+        );
+      };
+      
+      // Connection status management
+      const serverStatus = document.getElementById('server-status');
+      const extensionStatus = document.getElementById('extension-status');
+      
+      function updateConnectionStatus(element, status) {
+        element.className = 'status-dot ' + status;
+      }
+      
+      async function checkServerConnection() {
+        updateConnectionStatus(serverStatus, 'checking');
+        try {
+          const response = await fetch('http://localhost:8787/render-yoga', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ elements: [], pageInfo: {}, viewport: {} })
+          });
+          
+          if (response.ok) {
+            updateConnectionStatus(serverStatus, 'connected');
+            return true;
+          } else {
+            updateConnectionStatus(serverStatus, 'disconnected');
+            return false;
+          }
+        } catch (error) {
+          updateConnectionStatus(serverStatus, 'disconnected');
+          return false;
+        }
+      }
+      
+      function checkExtensionConnection() {
+        updateConnectionStatus(extensionStatus, 'checking');
+        
+        // Check if we're in Figma and can detect Chrome extension activity
+        if (window.location.hostname === 'www.figma.com') {
+          // Look for signs of Chrome extension presence
+          const hasExtensionMarkers = window.chrome && window.chrome.runtime;
+          
+          if (hasExtensionMarkers) {
+            updateConnectionStatus(extensionStatus, 'connected');
+            return true;
+          }
+        }
+        
+        // Default to disconnected if we can't detect the extension
+        updateConnectionStatus(extensionStatus, 'disconnected');
+        return false;
+      }
+      
+      async function checkAllConnections() {
+        const serverConnected = await checkServerConnection();
+        const extensionConnected = checkExtensionConnection();
+        
+        // You could update UI based on connection status here
+        console.log('Server:', serverConnected ? 'connected' : 'disconnected');
+        console.log('Extension:', extensionConnected ? 'connected' : 'disconnected');
+      }
+      
+      // Check connections on plugin load
+      checkAllConnections();
+      
+      // Recheck connections every 10 seconds
+      setInterval(checkAllConnections, 10000);
+      
+      // Listen for messages from Chrome extension
+      window.addEventListener('message', (event) => {
+        if (event.data && event.data.type === 'EXTENSION_HEARTBEAT') {
+          updateConnectionStatus(extensionStatus, 'connected');
+        }
+        
+        // Handle connection test messages from Chrome extension content script
+        if (event.data && event.data.type === 'PLUGIN_CONNECTION_TEST') {
+          console.log('Plugin UI received connection test:', event.data);
+          
+          // Forward to plugin main thread
+          parent.postMessage({
+            pluginMessage: {
+              type: 'PLUGIN_CONNECTION_TEST',
+              testId: event.data.testId,
+              timestamp: event.data.timestamp
+            }
+          }, '*');
+        }
+      });
+      
+      // Listen for responses from plugin main thread via onmessage and forward back to content script
+      onmessage = (event) => {
+        console.log('Plugin UI received message from main thread:', event.data);
+        
+        if (event.data && event.data.type === 'PLUGIN_CONNECTION_RESPONSE') {
+          console.log('Plugin UI forwarding response to content script:', event.data);
+          
+          // Forward response back to content script via window.postMessage
+          window.postMessage({
+            type: 'PLUGIN_CONNECTION_RESPONSE',
+            testId: event.data.testId,
+            timestamp: event.data.timestamp,
+            pluginReady: event.data.pluginReady
+          }, '*');
+        }
       };
     </script>
   </body>
