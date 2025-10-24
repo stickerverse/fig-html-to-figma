@@ -1,0 +1,13 @@
+{
+  "name": "HTML → Figma (Pixel)",
+  "id": "html-to-figma-pixel",
+  "api": "1.0.0",
+  "main": "main.js",
+  "ui": "ui.html",
+  "editorType": ["figma", "figjam"],
+  "networkAccess": {
+    "allowedDomains": ["none"],
+    "devAllowedDomains": ["http://localhost:8787"],
+    "reasoning": "Plugin fetches from a local renderer service during development."
+  }
+}
